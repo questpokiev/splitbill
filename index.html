@@ -1,0 +1,1033 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<meta name="theme-color" content="#0f0f12" />
+<title>SplitBill — делим расходы</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #0f0f12);
+    --bg-secondary: var(--tg-theme-secondary-bg-color, #17171c);
+    --surface: #1d1d24;
+    --surface-2: #25252e;
+    --text: var(--tg-theme-text-color, #f5f5f7);
+    --text-mute: var(--tg-theme-hint-color, #9494a0);
+    --text-soft: #c9c9d4;
+    --accent: #ff7a59;
+    --accent-soft: rgba(255,122,89,.12);
+    --good: #4ade80;
+    --good-soft: rgba(74,222,128,.12);
+    --bad: #ff5577;
+    --bad-soft: rgba(255,85,119,.12);
+    --border: rgba(255,255,255,.07);
+    --border-strong: rgba(255,255,255,.14);
+    --radius: 18px;
+    --radius-sm: 12px;
+    --shadow: 0 8px 24px rgba(0,0,0,.35);
+    --font-display: 'Bricolage Grotesque', system-ui, sans-serif;
+    --font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+  /* light theme via Telegram */
+  @media (prefers-color-scheme: light) {
+    :root:not([data-force-dark]) {
+      --surface: #ffffff;
+      --surface-2: #f4f4f7;
+      --border: rgba(0,0,0,.07);
+      --border-strong: rgba(0,0,0,.14);
+      --text-soft: #2a2a30;
+      --shadow: 0 6px 20px rgba(20,20,30,.08);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-body);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background:
+      radial-gradient(ellipse 60% 40% at 50% 0%, rgba(255,122,89,.18), transparent 60%),
+      radial-gradient(ellipse 50% 30% at 90% 100%, rgba(74,222,128,.10), transparent 60%);
+    pointer-events: none; z-index: 0;
+  }
+  .app { position: relative; z-index: 1; max-width: 560px; margin: 0 auto; padding: 16px 16px 120px; }
+
+  /* ====== Header ====== */
+  .topbar { display: flex; align-items: center; justify-content: space-between; padding: 6px 4px 14px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .logo {
+    width: 36px; height: 36px; border-radius: 11px;
+    background: linear-gradient(135deg, #ff7a59, #ff4d8b);
+    display: grid; place-items: center;
+    box-shadow: 0 6px 18px rgba(255,122,89,.35);
+  }
+  .logo svg { width: 20px; height: 20px; color: white; }
+  .brand h1 {
+    margin: 0; font-family: var(--font-display);
+    font-weight: 700; font-size: 20px; letter-spacing: -0.02em;
+  }
+  .brand .sub { font-size: 11px; color: var(--text-mute); margin-top: 1px; }
+  .reset-btn {
+    background: transparent; border: 1px solid var(--border-strong); color: var(--text-mute);
+    border-radius: 10px; padding: 6px 11px; font-size: 12px; font-family: inherit; cursor: pointer;
+    transition: all .15s;
+  }
+  .reset-btn:active { transform: scale(.96); }
+
+  /* ====== Steps tabs ====== */
+  .stepper {
+    display: flex; gap: 6px; padding: 4px; margin-bottom: 18px;
+    background: var(--surface-2); border-radius: 14px;
+    border: 1px solid var(--border);
+  }
+  .step-tab {
+    flex: 1; text-align: center; padding: 9px 6px; border-radius: 10px;
+    font-size: 12px; font-weight: 600; color: var(--text-mute); cursor: pointer;
+    transition: all .2s; font-family: inherit; background: transparent; border: none;
+  }
+  .step-tab.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+  .step-tab .num {
+    display: inline-block; width: 18px; height: 18px; line-height: 18px;
+    border-radius: 50%; font-size: 10px; margin-right: 4px;
+    background: var(--border-strong); color: var(--text-soft);
+  }
+  .step-tab.active .num { background: var(--accent); color: #fff; }
+
+  /* ====== Cards ====== */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    margin-bottom: 12px;
+    box-shadow: var(--shadow);
+  }
+  .card-title {
+    font-family: var(--font-display);
+    font-weight: 700; font-size: 17px; letter-spacing: -0.01em;
+    margin: 0 0 4px;
+  }
+  .card-sub { font-size: 13px; color: var(--text-mute); margin: 0 0 16px; }
+
+  /* ====== Inputs ====== */
+  .input, .select {
+    width: 100%; padding: 13px 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text); font-size: 15px; font-family: inherit;
+    transition: border-color .15s, background .15s;
+    outline: none;
+  }
+  .input:focus, .select:focus { border-color: var(--accent); background: var(--surface); }
+  .input.mono { font-family: var(--font-mono); font-weight: 600; }
+  .label { display: block; font-size: 12px; color: var(--text-mute); font-weight: 600; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .04em; }
+
+  /* ====== Count picker ====== */
+  .count-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 16px; }
+  .count-btn {
+    aspect-ratio: 1; border-radius: 14px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    color: var(--text); font-family: var(--font-display); font-weight: 700; font-size: 22px;
+    cursor: pointer; transition: all .15s;
+  }
+  .count-btn:active { transform: scale(.94); }
+  .count-btn.active {
+    background: var(--accent); color: white; border-color: var(--accent);
+    box-shadow: 0 6px 18px rgba(255,122,89,.35);
+  }
+
+  /* ====== People list ====== */
+  .people-list { display: flex; flex-direction: column; gap: 8px; }
+  .person-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; background: var(--surface-2);
+    border-radius: var(--radius-sm); border: 1px solid var(--border);
+  }
+  .avatar {
+    width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center;
+    font-family: var(--font-display); font-weight: 700; font-size: 14px;
+    color: white; flex-shrink: 0;
+  }
+  .person-row .input { background: transparent; border: none; padding: 6px 0; }
+  .person-row .input:focus { background: transparent; }
+
+  /* ====== Currency selector ====== */
+  .currency-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .currency-btn {
+    padding: 7px 12px; background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 10px; font-size: 13px; font-weight: 600; color: var(--text-soft);
+    font-family: inherit; cursor: pointer; transition: all .15s;
+  }
+  .currency-btn.active { background: var(--accent); color: white; border-color: var(--accent); }
+
+  /* ====== Buttons ====== */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 14px 18px; border-radius: var(--radius-sm);
+    background: var(--accent); color: white; border: none;
+    font-family: inherit; font-weight: 700; font-size: 15px; cursor: pointer;
+    transition: transform .12s, box-shadow .15s;
+    width: 100%;
+  }
+  .btn:active { transform: scale(.98); }
+  .btn.secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong); }
+  .btn.ghost { background: transparent; color: var(--accent); border: 1.5px dashed var(--accent); }
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row .btn { flex: 1; }
+
+  /* ====== Expense list ====== */
+  .expense-empty {
+    text-align: center; padding: 30px 16px;
+    color: var(--text-mute); font-size: 14px;
+  }
+  .expense-empty .icon { font-size: 38px; margin-bottom: 8px; opacity: .4; }
+  .expense-item {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px; background: var(--surface-2);
+    border-radius: var(--radius-sm); border: 1px solid var(--border);
+    margin-bottom: 8px;
+  }
+  .expense-item .info { flex: 1; min-width: 0; }
+  .expense-item .title-row { display: flex; align-items: center; gap: 8px; }
+  .expense-item .title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .expense-item .meta { font-size: 12px; color: var(--text-mute); margin-top: 2px; }
+  .expense-item .amount { font-family: var(--font-mono); font-weight: 600; font-size: 15px; color: var(--text); white-space: nowrap; }
+  .expense-item .delete {
+    background: transparent; border: none; color: var(--text-mute); cursor: pointer;
+    padding: 4px; font-size: 18px; line-height: 1; opacity: .6;
+  }
+
+  /* ====== Items inside expense modal ====== */
+  .item-row {
+    display: grid; grid-template-columns: 1fr 110px auto; gap: 6px;
+    margin-bottom: 6px; align-items: center;
+  }
+  .item-row .input { padding: 11px 12px; font-size: 14px; }
+  .item-row .remove-item {
+    background: var(--bad-soft); color: var(--bad);
+    border: none; border-radius: 10px;
+    width: 38px; height: 40px; cursor: pointer; font-size: 18px; line-height: 1;
+  }
+  .add-item-btn {
+    width: 100%; padding: 10px; margin-top: 4px;
+    background: transparent; border: 1.5px dashed var(--border-strong);
+    color: var(--text-mute); border-radius: var(--radius-sm);
+    font-family: inherit; font-size: 13px; cursor: pointer; transition: all .15s;
+  }
+  .add-item-btn:active { transform: scale(.98); }
+  .items-total {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 4px 4px; font-size: 13px; color: var(--text-mute);
+  }
+  .items-total b { color: var(--text); font-family: var(--font-mono); font-size: 15px; }
+
+  /* ====== Modal ====== */
+  .modal-back {
+    position: fixed; inset: 0; background: rgba(0,0,0,.65);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    z-index: 50; opacity: 0; pointer-events: none; transition: opacity .2s;
+    display: flex; align-items: flex-end; justify-content: center;
+  }
+  .modal-back.open { opacity: 1; pointer-events: auto; }
+  .modal {
+    width: 100%; max-width: 560px;
+    background: var(--bg); border-radius: 22px 22px 0 0;
+    padding: 18px 16px 24px;
+    max-height: 90vh; overflow-y: auto;
+    transform: translateY(100%); transition: transform .25s cubic-bezier(.2,.9,.3,1);
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+  .modal-back.open .modal { transform: translateY(0); }
+  .modal-handle { width: 40px; height: 4px; background: var(--border-strong); border-radius: 2px; margin: 0 auto 14px; }
+  .modal h2 { font-family: var(--font-display); font-weight: 700; font-size: 19px; margin: 0 0 16px; }
+
+  /* ====== Result / summary ====== */
+  .summary-card {
+    background: linear-gradient(160deg, #1d1d24 0%, #25252e 100%);
+    border-radius: 20px; padding: 22px;
+    border: 1px solid var(--border);
+    color: #f5f5f7;
+    position: relative; overflow: hidden;
+  }
+  .summary-card::before {
+    content: ''; position: absolute; top: -40%; right: -20%;
+    width: 60%; height: 80%; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,122,89,.25), transparent 70%);
+    pointer-events: none;
+  }
+  .summary-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; position: relative; }
+  .summary-header h2 { font-family: var(--font-display); font-weight: 800; font-size: 22px; margin: 0; letter-spacing: -0.02em; }
+  .summary-header .badge { font-size: 11px; color: #c9c9d4; text-transform: uppercase; letter-spacing: .08em; }
+  .summary-total {
+    font-family: var(--font-display); font-weight: 700; font-size: 32px;
+    letter-spacing: -0.02em; margin: 0; color: #fff;
+  }
+  .summary-total small { font-size: 14px; color: #c9c9d4; font-weight: 500; margin-left: 4px; }
+  .summary-divider { height: 1px; background: rgba(255,255,255,.08); margin: 16px 0; }
+  .summary-section-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+    color: #9494a0; margin-bottom: 10px; font-weight: 700;
+  }
+  .balance-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 0;
+  }
+  .balance-row .name { flex: 1; font-size: 14px; font-weight: 600; }
+  .balance-row .val { font-family: var(--font-mono); font-weight: 600; font-size: 14px; }
+  .balance-row .val.pos { color: #4ade80; }
+  .balance-row .val.neg { color: #ff5577; }
+  .balance-row .val.zero { color: #9494a0; }
+
+  .transfer-list { display: flex; flex-direction: column; gap: 8px; }
+  .transfer-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px;
+    background: rgba(255,255,255,.04);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: 14px;
+  }
+  .transfer-row .from, .transfer-row .to { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .transfer-row .arrow { color: #ff7a59; font-size: 18px; flex-shrink: 0; }
+  .transfer-row .pname { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .transfer-row .pay { margin-left: auto; font-family: var(--font-mono); font-weight: 700; font-size: 15px; color: #ff7a59; white-space: nowrap; }
+  .transfer-row .av { width: 26px; height: 26px; font-size: 11px; flex-shrink: 0; }
+
+  .no-transfers { text-align: center; padding: 16px; color: #9494a0; font-size: 14px; }
+  .no-transfers b { color: #4ade80; }
+
+  .summary-footer {
+    margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.08);
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 11px; color: #6e6e7a;
+  }
+  .summary-footer .logo-mini { font-family: var(--font-display); font-weight: 700; color: #c9c9d4; letter-spacing: -.01em; }
+
+  /* When rendering for image — force dark theme */
+  .summary-card[data-render="image"] {
+    background: linear-gradient(160deg, #1d1d24 0%, #25252e 100%) !important;
+  }
+
+  /* ====== Misc ====== */
+  .hidden { display: none !important; }
+  .actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(100px);
+    background: var(--text); color: var(--bg); padding: 10px 18px;
+    border-radius: 24px; font-size: 13px; font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35); z-index: 100;
+    transition: transform .25s; pointer-events: none;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  /* Avatar palette — assigned in JS */
+  .av-0 { background: linear-gradient(135deg, #ff7a59, #ff4d8b); }
+  .av-1 { background: linear-gradient(135deg, #4ade80, #22c5a8); }
+  .av-2 { background: linear-gradient(135deg, #60a5fa, #6366f1); }
+  .av-3 { background: linear-gradient(135deg, #fbbf24, #f97316); }
+  .av-4 { background: linear-gradient(135deg, #a78bfa, #ec4899); }
+  .av-5 { background: linear-gradient(135deg, #06b6d4, #3b82f6); }
+  .av-6 { background: linear-gradient(135deg, #f43f5e, #b91c1c); }
+  .av-7 { background: linear-gradient(135deg, #84cc16, #16a34a); }
+  .av-8 { background: linear-gradient(135deg, #d946ef, #9333ea); }
+  .av-9 { background: linear-gradient(135deg, #f59e0b, #dc2626); }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- Header -->
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 8h18M3 16h18M9 3v18M15 3v18"/>
+        </svg>
+      </div>
+      <div>
+        <h1>SplitBill</h1>
+        <div class="sub">делим расходы</div>
+      </div>
+    </div>
+    <button class="reset-btn" id="resetBtn">Сбросить</button>
+  </div>
+
+  <!-- Steps -->
+  <div class="stepper" id="stepper">
+    <button class="step-tab active" data-step="setup"><span class="num">1</span>Группа</button>
+    <button class="step-tab" data-step="people"><span class="num">2</span>Имена</button>
+    <button class="step-tab" data-step="expenses"><span class="num">3</span>Расходы</button>
+    <button class="step-tab" data-step="result"><span class="num">4</span>Итог</button>
+  </div>
+
+  <!-- =================== STEP 1: SETUP =================== -->
+  <section id="step-setup">
+    <div class="card">
+      <h2 class="card-title">Сколько человек?</h2>
+      <p class="card-sub">Выберите количество участников группы</p>
+      <div class="count-grid" id="countGrid"></div>
+      <span class="label">Валюта</span>
+      <div class="currency-row" id="currencyRow">
+        <button class="currency-btn" data-curr="₴">₴ UAH</button>
+        <button class="currency-btn" data-curr="zł">zł PLN</button>
+        <button class="currency-btn" data-curr="€">€ EUR</button>
+        <button class="currency-btn" data-curr="$">$ USD</button>
+      </div>
+    </div>
+
+    <button class="btn" id="goToPeople">
+      Дальше
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+    </button>
+  </section>
+
+  <!-- =================== STEP 2: PEOPLE =================== -->
+  <section id="step-people" class="hidden">
+    <div class="card">
+      <h2 class="card-title">Имена участников</h2>
+      <p class="card-sub">Введите имена — из них вы будете выбирать, кто что покупал</p>
+      <div class="people-list" id="peopleList"></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn secondary" id="backToSetupFromPeople">Назад</button>
+      <button class="btn" id="goToExpenses">
+        Дальше
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+  </section>
+
+  <!-- =================== STEP 2: EXPENSES =================== -->
+  <section id="step-expenses" class="hidden">
+    <div class="card">
+      <h2 class="card-title">Закупки</h2>
+      <p class="card-sub">Добавляйте, кто что покупал и на сколько</p>
+      <div id="expensesList"></div>
+      <button class="btn ghost" id="addExpenseBtn" style="margin-top: 10px;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        Добавить закупку
+      </button>
+    </div>
+    <div class="btn-row">
+      <button class="btn secondary" id="backToPeople">Назад</button>
+      <button class="btn" id="goToResult">
+        Посчитать
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+  </section>
+
+  <!-- =================== STEP 3: RESULT =================== -->
+  <section id="step-result" class="hidden">
+    <div id="summaryWrap">
+      <!-- summary card rendered here -->
+    </div>
+    <div class="actions">
+      <button class="btn" id="downloadImg">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+        Скачать картинку
+      </button>
+      <button class="btn secondary" id="shareToChat">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+        Отправить в чат
+      </button>
+      <button class="btn secondary" id="backToExpenses">← Вернуться к расходам</button>
+    </div>
+  </section>
+
+</div>
+
+<!-- =================== MODAL: Add/Edit Expense =================== -->
+<div class="modal-back" id="modal">
+  <div class="modal" id="modalInner">
+    <div class="modal-handle"></div>
+    <h2 id="modalTitle">Новая закупка</h2>
+
+    <span class="label">Кто платил</span>
+    <select class="select" id="payerSelect" style="margin-bottom: 14px;"></select>
+
+    <span class="label">Название закупки</span>
+    <input class="input" id="expenseTitle" placeholder="Например: Продукты в Жабке" style="margin-bottom: 16px;" />
+
+    <span class="label">Позиции</span>
+    <div id="itemsList"></div>
+    <button class="add-item-btn" id="addItemBtn">+ Добавить позицию</button>
+
+    <div class="items-total">
+      <span>Итого:</span>
+      <b id="itemsTotal">0</b>
+    </div>
+
+    <div class="btn-row" style="margin-top: 16px;">
+      <button class="btn secondary" id="cancelExpense">Отмена</button>
+      <button class="btn" id="saveExpense">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// =========================================================
+//  Telegram WebApp init
+// =========================================================
+const TG = window.Telegram && window.Telegram.WebApp;
+if (TG) {
+  try { TG.ready(); TG.expand(); TG.disableVerticalSwipes && TG.disableVerticalSwipes(); } catch(e){}
+}
+const haptic = (style='light') => {
+  try { TG && TG.HapticFeedback && TG.HapticFeedback.impactOccurred(style); } catch(e){}
+};
+const notify = (type='success') => {
+  try { TG && TG.HapticFeedback && TG.HapticFeedback.notificationOccurred(type); } catch(e){}
+};
+
+// =========================================================
+//  State
+// =========================================================
+const VALID_CURRENCIES = ['₴','zł','€','$'];
+let state = loadState() || {
+  step: 'setup',
+  count: 3,
+  currency: '₴',
+  people: Array.from({length: 3}, () => ({ id: uid(), name: '' })),
+  expenses: [],
+};
+if (!VALID_CURRENCIES.includes(state.currency)) state.currency = '₴';
+let editingExpenseId = null;
+let modalDraft = null;
+
+function uid(){ return Math.random().toString(36).slice(2,10); }
+function saveState(){
+  try { localStorage.setItem('splitbill_v1', JSON.stringify(state)); } catch(e){}
+}
+function loadState(){
+  try {
+    const s = localStorage.getItem('splitbill_v1');
+    return s ? JSON.parse(s) : null;
+  } catch(e){ return null; }
+}
+function fmt(n){
+  const v = Math.round(n*100)/100;
+  if (Math.abs(v - Math.round(v)) < 0.005) return String(Math.round(v));
+  return v.toFixed(2);
+}
+function money(n){ return fmt(n) + ' ' + state.currency; }
+
+// =========================================================
+//  Render — Step 1: setup
+// =========================================================
+function renderCountGrid(){
+  const grid = document.getElementById('countGrid');
+  grid.innerHTML = '';
+  for (let i=2; i<=10; i++){
+    const b = document.createElement('button');
+    b.className = 'count-btn' + (i === state.count ? ' active' : '');
+    b.textContent = i;
+    b.onclick = () => {
+      haptic('light');
+      setCount(i);
+    };
+    grid.appendChild(b);
+  }
+  // 10th button — full row alone, we have 5 cols => 2 rows of 5 (2-6, 7-10 + empty)
+  // We'll do 2-6 and 7-10 (one empty). Actually grid auto-flows so 9 buttons in 5-col grid = 1.8 rows. OK as-is.
+}
+function setCount(n){
+  state.count = n;
+  // adjust people array
+  if (state.people.length < n) {
+    while (state.people.length < n) {
+      state.people.push({ id: uid(), name: '' });
+    }
+  } else if (state.people.length > n) {
+    const removed = state.people.slice(n);
+    state.people = state.people.slice(0, n);
+    // remove expenses by removed payers
+    const removedIds = new Set(removed.map(p => p.id));
+    state.expenses = state.expenses.filter(e => !removedIds.has(e.payerId));
+  }
+  saveState();
+  renderAll();
+}
+function renderCurrencyRow(){
+  document.querySelectorAll('.currency-btn').forEach(btn=>{
+    btn.classList.toggle('active', btn.dataset.curr === state.currency);
+    btn.onclick = () => {
+      haptic('light');
+      state.currency = btn.dataset.curr;
+      saveState();
+      renderCurrencyRow();
+      renderExpenses();
+    };
+  });
+}
+function renderPeopleList(){
+  const list = document.getElementById('peopleList');
+  list.innerHTML = '';
+  state.people.forEach((p, i) => {
+    const row = document.createElement('div');
+    row.className = 'person-row';
+    row.innerHTML = `
+      <div class="avatar av-${i % 10}">${initials(p.name)}</div>
+      <input class="input" value="${escapeHtml(p.name)}" maxlength="20" placeholder="Имя" />
+    `;
+    const input = row.querySelector('input');
+    input.addEventListener('input', e => {
+      p.name = e.target.value;
+      row.querySelector('.avatar').textContent = initials(p.name);
+      saveState();
+    });
+    list.appendChild(row);
+  });
+}
+function initials(name){
+  const t = (name||'').trim();
+  if (!t) return '?';
+  const parts = t.split(/\s+/);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return t.slice(0,2).toUpperCase();
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// =========================================================
+//  Render — Step 2: expenses
+// =========================================================
+function renderExpenses(){
+  const list = document.getElementById('expensesList');
+  list.innerHTML = '';
+  if (state.expenses.length === 0) {
+    list.innerHTML = `
+      <div class="expense-empty">
+        <div class="icon">🛒</div>
+        <div>Пока нет закупок.<br/>Нажмите кнопку ниже, чтобы добавить.</div>
+      </div>`;
+    return;
+  }
+  state.expenses.forEach(exp => {
+    const payer = state.people.find(p => p.id === exp.payerId);
+    const total = exp.items.reduce((s,it) => s + (Number(it.amount)||0), 0);
+    const pIdx = state.people.indexOf(payer);
+    const row = document.createElement('div');
+    row.className = 'expense-item';
+    row.innerHTML = `
+      <div class="avatar av-${pIdx % 10}" style="width:32px;height:32px;font-size:12px;">${initials(payer ? payer.name : '?')}</div>
+      <div class="info">
+        <div class="title-row"><div class="title">${escapeHtml(exp.title || 'Без названия')}</div></div>
+        <div class="meta">${escapeHtml(payer ? payer.name : '—')} · ${exp.items.length} поз.</div>
+      </div>
+      <div class="amount">${money(total)}</div>
+      <button class="delete" title="Удалить">×</button>
+    `;
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('.delete')) return;
+      openExpenseModal(exp.id);
+    });
+    row.querySelector('.delete').onclick = (e) => {
+      e.stopPropagation();
+      haptic('medium');
+      state.expenses = state.expenses.filter(x => x.id !== exp.id);
+      saveState();
+      renderExpenses();
+    };
+    list.appendChild(row);
+  });
+}
+
+// =========================================================
+//  Modal: add/edit expense
+// =========================================================
+function openExpenseModal(expenseId=null){
+  editingExpenseId = expenseId;
+  const existing = expenseId ? state.expenses.find(e => e.id === expenseId) : null;
+  modalDraft = existing
+    ? JSON.parse(JSON.stringify(existing))
+    : { id: uid(), payerId: state.people[0].id, title: '', items: [{ name:'', amount:'' }] };
+
+  document.getElementById('modalTitle').textContent = existing ? 'Редактировать закупку' : 'Новая закупка';
+  document.getElementById('expenseTitle').value = modalDraft.title;
+
+  // payer select
+  const sel = document.getElementById('payerSelect');
+  sel.innerHTML = '';
+  state.people.forEach(p => {
+    const o = document.createElement('option');
+    o.value = p.id;
+    o.textContent = p.name;
+    if (p.id === modalDraft.payerId) o.selected = true;
+    sel.appendChild(o);
+  });
+  sel.onchange = e => { modalDraft.payerId = e.target.value; };
+
+  document.getElementById('expenseTitle').oninput = e => { modalDraft.title = e.target.value; };
+
+  renderItems();
+  document.getElementById('modal').classList.add('open');
+}
+function renderItems(){
+  const list = document.getElementById('itemsList');
+  list.innerHTML = '';
+  modalDraft.items.forEach((it, idx) => {
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    row.innerHTML = `
+      <input class="input" placeholder="Что купили" value="${escapeHtml(it.name)}" />
+      <input class="input mono" inputmode="decimal" placeholder="0" value="${escapeHtml(String(it.amount))}" />
+      <button class="remove-item" title="Удалить">×</button>
+    `;
+    const [nameI, amtI, rmB] = row.querySelectorAll('input,button');
+    nameI.oninput = e => { it.name = e.target.value; };
+    amtI.oninput = e => {
+      const v = e.target.value.replace(',', '.').replace(/[^0-9.]/g,'');
+      e.target.value = v;
+      it.amount = v;
+      updateItemsTotal();
+    };
+    rmB.onclick = () => {
+      haptic('light');
+      if (modalDraft.items.length > 1) {
+        modalDraft.items.splice(idx, 1);
+      } else {
+        modalDraft.items[0] = { name:'', amount:'' };
+      }
+      renderItems();
+      updateItemsTotal();
+    };
+    list.appendChild(row);
+  });
+  updateItemsTotal();
+}
+function updateItemsTotal(){
+  const total = modalDraft.items.reduce((s,it) => s + (Number(it.amount)||0), 0);
+  document.getElementById('itemsTotal').textContent = money(total);
+}
+function closeModal(){
+  document.getElementById('modal').classList.remove('open');
+  editingExpenseId = null;
+  modalDraft = null;
+}
+function saveExpense(){
+  // clean items
+  modalDraft.items = modalDraft.items
+    .map(it => ({ name: (it.name||'').trim(), amount: Number(it.amount)||0 }))
+    .filter(it => it.amount > 0);
+  if (modalDraft.items.length === 0) {
+    showToast('Добавьте хотя бы одну позицию с суммой');
+    notify('error');
+    return;
+  }
+  if (!modalDraft.title.trim()) {
+    modalDraft.title = 'Закупка';
+  }
+  if (editingExpenseId) {
+    const idx = state.expenses.findIndex(e => e.id === editingExpenseId);
+    state.expenses[idx] = modalDraft;
+  } else {
+    state.expenses.push(modalDraft);
+  }
+  saveState();
+  renderExpenses();
+  closeModal();
+  notify('success');
+}
+
+// =========================================================
+//  Settlement calculation
+// =========================================================
+function calculateSettlement(){
+  const n = state.people.length;
+  const totals = {};
+  state.people.forEach(p => totals[p.id] = 0);
+  let grand = 0;
+  state.expenses.forEach(e => {
+    const sum = e.items.reduce((s,it) => s + (Number(it.amount)||0), 0);
+    totals[e.payerId] = (totals[e.payerId]||0) + sum;
+    grand += sum;
+  });
+  const share = grand / n;
+  // balances: positive => receive, negative => pay
+  const balances = state.people.map(p => ({
+    id: p.id, name: p.name,
+    paid: totals[p.id]||0,
+    balance: (totals[p.id]||0) - share,
+  }));
+  // greedy match
+  const eps = 0.01;
+  const debtors = balances.filter(b => b.balance < -eps).map(b => ({...b, balance: b.balance}));
+  const creditors = balances.filter(b => b.balance > eps).map(b => ({...b, balance: b.balance}));
+  debtors.sort((a,b) => a.balance - b.balance);   // most negative first
+  creditors.sort((a,b) => b.balance - a.balance); // largest positive first
+  const transfers = [];
+  let di = 0, ci = 0;
+  while (di < debtors.length && ci < creditors.length) {
+    const d = debtors[di], c = creditors[ci];
+    const amt = Math.min(-d.balance, c.balance);
+    transfers.push({ fromId: d.id, fromName: d.name, toId: c.id, toName: c.name, amount: Math.round(amt*100)/100 });
+    d.balance += amt;
+    c.balance -= amt;
+    if (Math.abs(d.balance) < eps) di++;
+    if (Math.abs(c.balance) < eps) ci++;
+  }
+  return { grand, share, balances, transfers };
+}
+
+// =========================================================
+//  Render — Step 3: result
+// =========================================================
+function renderResult(){
+  const { grand, share, balances, transfers } = calculateSettlement();
+  const date = new Date().toLocaleDateString('ru-RU', { day:'numeric', month:'long', year:'numeric' });
+  const wrap = document.getElementById('summaryWrap');
+
+  let balancesHtml = balances.map(b => {
+    const i = state.people.findIndex(p => p.id === b.id);
+    const cls = b.balance > 0.01 ? 'pos' : (b.balance < -0.01 ? 'neg' : 'zero');
+    const prefix = b.balance > 0.01 ? '+' : '';
+    return `
+      <div class="balance-row">
+        <div class="avatar av-${i % 10}" style="width:28px;height:28px;font-size:11px;">${initials(b.name)}</div>
+        <div class="name">${escapeHtml(b.name)}</div>
+        <div class="val ${cls}">${prefix}${money(b.balance)}</div>
+      </div>`;
+  }).join('');
+
+  let transfersHtml = '';
+  if (transfers.length === 0) {
+    transfersHtml = `<div class="no-transfers"><b>Всё сходится!</b><br/>Никто никому не должен 🎉</div>`;
+  } else {
+    transfersHtml = `<div class="transfer-list">${
+      transfers.map(t => {
+        const fi = state.people.findIndex(p => p.id === t.fromId);
+        const ti = state.people.findIndex(p => p.id === t.toId);
+        return `
+          <div class="transfer-row">
+            <div class="from"><div class="avatar av-${fi%10} av"><span>${initials(t.fromName)}</span></div><div class="pname">${escapeHtml(t.fromName)}</div></div>
+            <span class="arrow">→</span>
+            <div class="to"><div class="avatar av-${ti%10} av"><span>${initials(t.toName)}</span></div><div class="pname">${escapeHtml(t.toName)}</div></div>
+            <div class="pay">${money(t.amount)}</div>
+          </div>`;
+      }).join('')
+    }</div>`;
+  }
+
+  wrap.innerHTML = `
+    <div class="summary-card" id="summaryCard">
+      <div class="summary-header">
+        <div>
+          <h2>Итог</h2>
+          <div class="badge">${date} · ${state.people.length} чел.</div>
+        </div>
+        <div style="text-align:right;">
+          <div class="summary-total">${money(grand)}</div>
+          <div class="badge" style="margin-top:4px;">по ${money(share)} с каждого</div>
+        </div>
+      </div>
+
+      <div class="summary-section-title">Кто кому переводит</div>
+      ${transfersHtml}
+
+      <div class="summary-divider"></div>
+      <div class="summary-section-title">Баланс</div>
+      ${balancesHtml}
+
+      <div class="summary-footer">
+        <span class="logo-mini">SplitBill</span>
+        <span>${state.expenses.length} закупок</span>
+      </div>
+    </div>
+  `;
+}
+
+// =========================================================
+//  Steps switching
+// =========================================================
+function setStep(step){
+  // validate forward navigation
+  if ((step === 'expenses' || step === 'result') && state.people.some(p => !p.name.trim())) {
+    showToast('Сначала заполните все имена');
+    notify('error');
+    return;
+  }
+  if (step === 'result' && state.expenses.length === 0) {
+    showToast('Сначала добавьте хотя бы одну закупку');
+    notify('error');
+    return;
+  }
+  state.step = step;
+  saveState();
+  document.querySelectorAll('.step-tab').forEach(t => t.classList.toggle('active', t.dataset.step === step));
+  ['setup','people','expenses','result'].forEach(s => {
+    document.getElementById('step-' + s).classList.toggle('hidden', s !== step);
+  });
+  if (step === 'result') renderResult();
+  window.scrollTo(0, 0);
+}
+
+function renderAll(){
+  renderCountGrid();
+  renderCurrencyRow();
+  renderPeopleList();
+  renderExpenses();
+  if (state.step === 'result') renderResult();
+}
+
+// =========================================================
+//  Image export & share
+// =========================================================
+async function generateImage(){
+  const card = document.getElementById('summaryCard');
+  if (!card) return null;
+  card.setAttribute('data-render','image');
+  // Force the dark gradient bg even on light theme to keep card readable for sharing
+  const canvas = await html2canvas(card, {
+    backgroundColor: null,
+    scale: 2,
+    useCORS: true,
+    logging: false,
+  });
+  card.removeAttribute('data-render');
+  return canvas;
+}
+
+async function downloadImage(){
+  haptic('medium');
+  const canvas = await generateImage();
+  if (!canvas) return;
+  canvas.toBlob(blob => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `splitbill-${Date.now()}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast('Картинка сохранена');
+    notify('success');
+  }, 'image/png');
+}
+
+async function shareToChat(){
+  haptic('medium');
+  const { grand, share, transfers, balances } = calculateSettlement();
+  let text = `💸 *SplitBill — итог*\n`;
+  text += `Всего: ${money(grand)} · по ${money(share)} с каждого\n\n`;
+  if (transfers.length === 0) {
+    text += `✅ Всё сходится, никто никому не должен!`;
+  } else {
+    text += `*Переводы:*\n`;
+    transfers.forEach(t => {
+      text += `• ${t.fromName} → ${t.toName}: ${money(t.amount)}\n`;
+    });
+  }
+
+  if (TG && typeof TG.sendData === 'function') {
+    try {
+      TG.sendData(JSON.stringify({
+        type: 'splitbill_result',
+        currency: state.currency,
+        total: grand,
+        share,
+        transfers,
+        balances,
+        text,
+      }));
+      notify('success');
+      return;
+    } catch(e) {}
+  }
+  // Fallback — copy text
+  try {
+    await navigator.clipboard.writeText(text.replace(/\*/g,''));
+    showToast('Текст скопирован в буфер обмена');
+    notify('success');
+  } catch(e) {
+    showToast('Сохраните картинку и отправьте в чат');
+  }
+}
+
+// =========================================================
+//  Toast
+// =========================================================
+let toastTimer = null;
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// =========================================================
+//  Event wiring
+// =========================================================
+document.querySelectorAll('.step-tab').forEach(t => {
+  t.onclick = () => {
+    haptic('light');
+    setStep(t.dataset.step);
+  };
+});
+document.getElementById('goToPeople').onclick = () => { haptic('light'); setStep('people'); };
+document.getElementById('backToSetupFromPeople').onclick = () => { haptic('light'); setStep('setup'); };
+document.getElementById('goToExpenses').onclick = () => { haptic('light'); setStep('expenses'); };
+document.getElementById('backToPeople').onclick = () => { haptic('light'); setStep('people'); };
+document.getElementById('goToResult').onclick = () => { haptic('light'); setStep('result'); };
+document.getElementById('backToExpenses').onclick = () => { haptic('light'); setStep('expenses'); };
+document.getElementById('addExpenseBtn').onclick = () => { haptic('light'); openExpenseModal(); };
+document.getElementById('addItemBtn').onclick = () => {
+  haptic('light');
+  modalDraft.items.push({ name:'', amount:'' });
+  renderItems();
+};
+document.getElementById('saveExpense').onclick = saveExpense;
+document.getElementById('cancelExpense').onclick = closeModal;
+document.getElementById('modal').addEventListener('click', e => {
+  if (e.target.id === 'modal') closeModal();
+});
+document.getElementById('downloadImg').onclick = downloadImage;
+document.getElementById('shareToChat').onclick = shareToChat;
+document.getElementById('resetBtn').onclick = () => {
+  if (!confirm('Сбросить всё? Имена и расходы будут удалены.')) return;
+  haptic('heavy');
+  state = {
+    step: 'setup',
+    count: 3,
+    currency: '₴',
+    people: Array.from({length: 3}, () => ({ id: uid(), name: '' })),
+    expenses: [],
+  };
+  saveState();
+  setStep('setup');
+  renderAll();
+};
+
+// =========================================================
+//  Init
+// =========================================================
+renderAll();
+setStep(state.step || 'setup');
+</script>
+</body>
+</html>
